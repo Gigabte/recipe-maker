@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Menu, Plus, Send, Copy, Sparkles, ChevronDown, Trash2 } from "lucide-react";
+import { Menu, Plus, Send, Copy, Sparkles, ChevronDown, ChevronRight, Trash2, Search } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 
 type Recipe = {
@@ -14,6 +14,7 @@ type Recipe = {
   cookingTime: string;
   yield: string;
   prepTime: string;
+  chapter: string;
 };
 
 const CHAPTERS = [
@@ -33,6 +34,26 @@ export default function Home() {
   const [prompt, setPrompt] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [isChapterMenuOpen, setIsChapterMenuOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [expandedChapters, setExpandedChapters] = useState<Record<string, boolean>>({});
+
+  const filteredRecipes = recipes.filter(r => 
+    r.name.toLowerCase().includes(searchQuery.toLowerCase())
+  );
+
+  const toggleChapter = (chapterTitle: string) => {
+    setExpandedChapters(prev => ({
+      ...prev,
+      [chapterTitle]: !prev[chapterTitle]
+    }));
+  };
+
+  const groupedRecipes = filteredRecipes.reduce((acc, recipe) => {
+    const chapter = recipe.chapter || "Uncategorized";
+    if (!acc[chapter]) acc[chapter] = [];
+    acc[chapter].push(recipe);
+    return acc;
+  }, {} as Record<string, Recipe[]>);
 
   useEffect(() => {
     async function fetchRecipes() {
@@ -131,33 +152,69 @@ export default function Home() {
           sidebarOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
-        <div className="p-6">
-          <h2 className="text-xl font-semibold mb-6 flex items-center gap-2">
+        <div className="p-6 h-full flex flex-col">
+          <h2 className="text-xl font-semibold mb-6 flex items-center gap-2 flex-shrink-0">
             <Sparkles className="w-5 h-5 text-indigo-500" />
             My Recipes
           </h2>
-          <div className="space-y-3">
-            {recipes.length === 0 ? (
-              <p className="text-gray-400 text-sm">No recipes generated yet.</p>
+          
+          {/* Search Bar */}
+          <div className="relative mb-4 flex-shrink-0">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+            <input
+              type="text"
+              placeholder="Search recipes..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full bg-gray-50 border border-gray-200 rounded-lg pl-9 pr-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all"
+            />
+          </div>
+
+          <div className="space-y-4 flex-1 overflow-y-auto pr-2 pb-6 scrollbar-thin scrollbar-thumb-gray-200">
+            {Object.keys(groupedRecipes).length === 0 ? (
+              <p className="text-gray-400 text-sm">No recipes found.</p>
             ) : (
-              recipes.map((r) => (
-                <div key={r.id} className="relative group">
+              Object.entries(groupedRecipes).map(([chapter, recipesInChapter]) => (
+                <div key={chapter} className="space-y-1">
                   <button
-                    onClick={() => {
-                      setCurrentRecipe(r);
-                      setSidebarOpen(false);
-                    }}
-                    className="w-full text-left p-3 pr-10 rounded-xl hover:bg-gray-100 transition-colors truncate text-sm font-medium"
+                    onClick={() => toggleChapter(chapter)}
+                    className="w-full flex items-center justify-between text-left text-xs font-bold text-gray-500 uppercase tracking-wider py-2 group hover:text-indigo-600 transition-colors"
                   >
-                    {r.name}
+                    <span>{chapter}</span>
+                    {expandedChapters[chapter] ? (
+                      <ChevronRight className="w-4 h-4 text-gray-400 group-hover:text-indigo-400 transition-transform" />
+                    ) : (
+                      <ChevronDown className="w-4 h-4 text-gray-400 group-hover:text-indigo-400 transition-transform" />
+                    )}
                   </button>
-                  <button
-                    onClick={(e) => handleDeleteRecipe(r.id, e)}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 p-2 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg opacity-0 group-hover:opacity-100 transition-all"
-                    title="Delete recipe"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+                  
+                  {/* Recipes list - hidden if expandedChapters[chapter] is true (i.e. collapsed state) */}
+                  <div className={`space-y-1 ${expandedChapters[chapter] ? 'hidden' : 'block'}`}>
+                    {recipesInChapter.map((r) => (
+                      <div key={r.id} className="relative group/recipe">
+                        <button
+                          onClick={() => {
+                            setCurrentRecipe(r);
+                            setSidebarOpen(false);
+                          }}
+                          className={`w-full text-left p-3 pr-10 rounded-xl transition-colors truncate text-sm font-medium ${
+                            currentRecipe?.id === r.id
+                              ? "bg-indigo-50 text-indigo-700"
+                              : "text-gray-700 hover:bg-gray-100"
+                          }`}
+                        >
+                          {r.name}
+                        </button>
+                        <button
+                          onClick={(e) => handleDeleteRecipe(r.id, e)}
+                          className="absolute right-2 top-1/2 -translate-y-1/2 p-2 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg opacity-0 group-hover/recipe:opacity-100 transition-all"
+                          title="Delete recipe"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               ))
             )}
@@ -282,40 +339,48 @@ export default function Home() {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                   {/* Ingredients */}
                   <div className="space-y-4">
-                    <h4 className="font-semibold text-gray-800 flex items-center gap-2">
-                      Ingredients
-                    </h4>
+                    <div className="flex items-center justify-between">
+                      <h4 className="font-semibold text-gray-800 flex items-center gap-2">
+                        Ingredients
+                      </h4>
+                      <button 
+                        onClick={() => handleCopy(currentRecipe.ingredients.map(ing => `• ${ing}`).join('\n'))}
+                        className="p-1.5 text-gray-400 hover:bg-gray-100 hover:text-indigo-600 rounded-lg transition-all flex items-center gap-2 text-xs font-medium"
+                        title="Copy all ingredients"
+                      >
+                        <Copy className="w-4 h-4" />
+                        Copy All
+                      </button>
+                    </div>
                     {currentRecipe.ingredients.map((ing, i) => (
-                      <div key={i} className="bg-white p-4 rounded-2xl shadow-sm border border-gray-100 flex items-center justify-between group">
+                      <div key={i} className="bg-white p-4 rounded-2xl shadow-sm border border-gray-100 flex items-center justify-between">
                         <div className="flex items-center gap-3">
-                          <div className="w-2 h-2 rounded-full bg-indigo-400" />
+                          <div className="w-2 h-2 rounded-full bg-indigo-400 flex-shrink-0" />
                           <span className="text-sm font-medium text-gray-700">{ing}</span>
                         </div>
-                        <button 
-                          onClick={() => handleCopy(ing)}
-                          className="p-1.5 text-gray-300 hover:text-indigo-600 rounded-lg opacity-0 group-hover:opacity-100 transition-all"
-                        >
-                          <Copy className="w-4 h-4" />
-                        </button>
                       </div>
                     ))}
                   </div>
 
                   {/* Steps */}
                   <div className="space-y-4">
-                    <h4 className="font-semibold text-gray-800">Instructions</h4>
+                    <div className="flex items-center justify-between">
+                      <h4 className="font-semibold text-gray-800">Instructions</h4>
+                      <button 
+                        onClick={() => handleCopy(currentRecipe.steps.map((step, i) => `${i + 1}. ${step}`).join('\n\n'))}
+                        className="p-1.5 text-gray-400 hover:bg-gray-100 hover:text-indigo-600 rounded-lg transition-all flex items-center gap-2 text-xs font-medium"
+                        title="Copy all instructions"
+                      >
+                        <Copy className="w-4 h-4" />
+                        Copy All
+                      </button>
+                    </div>
                     {currentRecipe.steps.map((step, i) => (
-                      <div key={i} className="bg-white p-4 rounded-2xl shadow-sm border border-gray-100 flex items-start gap-4 group">
+                      <div key={i} className="bg-white p-4 rounded-2xl shadow-sm border border-gray-100 flex items-start gap-4">
                         <div className="flex-shrink-0 w-6 h-6 rounded-full bg-indigo-50 text-indigo-600 flex items-center justify-center text-xs font-bold mt-0.5">
                           {i + 1}
                         </div>
                         <p className="text-sm text-gray-700 flex-1 leading-relaxed">{step}</p>
-                        <button 
-                          onClick={() => handleCopy(step)}
-                          className="p-1.5 text-gray-300 hover:text-indigo-600 rounded-lg opacity-0 group-hover:opacity-100 transition-all flex-shrink-0"
-                        >
-                          <Copy className="w-4 h-4" />
-                        </button>
                       </div>
                     ))}
                   </div>
